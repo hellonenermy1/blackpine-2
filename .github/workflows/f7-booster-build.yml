@@ -2,17 +2,21 @@ name: F7 Booster APK
 on:
   push:
     branches: [f7-booster-v02-build]
-    paths: [F7GameBooster/build.gradle]
+    paths: [F7GameBooster/source.tar.gz.b64]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   build:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: F7GameBooster
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - name: Verify and extract audited source
+        run: |
+          base64 -d F7GameBooster/source.tar.gz.b64 > /tmp/f7-build.tar.gz
+          echo 'ce4d67c3defebe5384a6cde624e4f192d32695bcbc9e5e867086b03e989ebe8f  /tmp/f7-build.tar.gz' | sha256sum -c -
+          tar -xzf /tmp/f7-build.tar.gz -C F7GameBooster
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -21,9 +25,22 @@ jobs:
         with:
           gradle-version: '8.9'
       - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
-      - run: mkdir -p /tmp/f7-tests && javac -d /tmp/f7-tests app/src/main/java/com/f7booster/app/Guard.java tests/*.java && java -cp /tmp/f7-tests com.f7booster.app.GuardTest && java -cp /tmp/f7-tests com.f7booster.app.CommandTest
-      - run: gradle --no-daemon :app:assembleDebug
+      - name: Safety tests
+        working-directory: F7GameBooster
+        run: |
+          mkdir -p /tmp/f7-tests
+          javac -d /tmp/f7-tests app/src/main/java/com/f7booster/app/Guard.java tests/*.java
+          java -cp /tmp/f7-tests com.f7booster.app.GuardTest
+          java -cp /tmp/f7-tests com.f7booster.app.CommandTest
+      - name: Build APK
+        working-directory: F7GameBooster
+        run: gradle --no-daemon :app:assembleDebug
+      - name: Verify APK signature
+        run: |
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs F7GameBooster/app/build/outputs/apk/debug/app-debug.apk
+          sha256sum F7GameBooster/app/build/outputs/apk/debug/app-debug.apk
       - uses: actions/upload-artifact@v4
         with:
           name: F7-Game-Booster-debug
           path: F7GameBooster/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
