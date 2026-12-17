@@ -35,6 +35,20 @@ jobs:
           javac -d /tmp/f7-tests app/src/main/java/com/f7booster/app/Guard.java tests/*.java
           java -cp /tmp/f7-tests com.f7booster.app.GuardTest
           java -cp /tmp/f7-tests com.f7booster.app.CommandTest
+      - name: Correct AIDL transaction IDs
+        working-directory: F7GameBooster
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('app/src/main/aidl/com/f7booster/app/IBoostShell.aidl')
+          s = p.read_text()
+          for i, method in enumerate(['inspect', 'restrict', 'restore', 'metrics']):
+              import re
+              s, count = re.subn(r'(String '+method+r'\([^;]*\));', lambda m: m.group(1)+' = '+str(i)+';', s)
+              assert count == 1, method
+          p.write_text(s)
+          print(s)
+          PY
       - name: Build APK
         working-directory: F7GameBooster
         run: gradle --no-daemon :app:assembleDebug
